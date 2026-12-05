@@ -62,7 +62,7 @@ interface CardRuntime {
   originalValue: string;
   currentValue: string;
   dirty: boolean;
-  saving: boolean;
+  saving?: Promise<void>;
   pendingImages: number;
   imageEpoch: number;
   closeAfterImage?: boolean;
@@ -520,8 +520,8 @@ export class ReaderSession {
         runtime.measuredHeight = undefined;
       }
       if (wasReadOnly !== entry.annotation.readOnly) {
-        const button = runtime.card.querySelector<HTMLButtonElement>(".zmc-insert-image");
-        if (button) button.hidden = entry.annotation.readOnly;
+        runtime.card.querySelectorAll<HTMLButtonElement>(".zmc-edit-tags, .zmc-insert-image")
+          .forEach((button) => { button.hidden = entry.annotation.readOnly; });
         runtime.state.textContent = entry.annotation.readOnly ? "只读" : "";
         runtime.measuredHeight = undefined;
       }
@@ -586,6 +586,7 @@ export class ReaderSession {
     const footer = doc.createElement("footer");
     const state = doc.createElement("span");
     const imagePreview = doc.createElement("div");
+    const editTags = doc.createElement("button");
     const insertImage = doc.createElement("button");
 
     card.className = `zmc-card zmc-card-${anchor.side}`;
@@ -613,12 +614,16 @@ export class ReaderSession {
     state.className = "zmc-save-state";
     state.textContent = annotation.readOnly ? "只读" : "";
     imagePreview.className = "zmc-editor-images";
+    editTags.className = "zmc-edit-tags";
+    editTags.type = "button";
+    editTags.textContent = "编辑标签";
+    editTags.hidden = annotation.readOnly;
     insertImage.className = "zmc-insert-image";
     insertImage.type = "button";
     insertImage.textContent = "插入图片";
     insertImage.hidden = annotation.readOnly;
 
-    footer.append(state, insertImage);
+    footer.append(state, editTags, insertImage);
     card.append(preview, editor, imagePreview, footer);
 
     const runtime: CardRuntime = {
@@ -632,7 +637,6 @@ export class ReaderSession {
       originalValue: annotation.comment,
       currentValue: annotation.comment,
       dirty: false,
-      saving: false,
       pendingImages: 0,
       imageEpoch: 0,
     };
@@ -739,6 +743,11 @@ export class ReaderSession {
       });
     });
     imagePreview.addEventListener("click", (event) => this.openClickedImage(event, imagePreview));
+    editTags.addEventListener("pointerdown", (event) => event.stopPropagation());
+    editTags.addEventListener("click", (event) => {
+      event.stopPropagation();
+      void this.openAnnotationTags(runtime, editTags);
+    });
     for (const name of ["pointerdown", "mousedown"]) {
       insertImage.addEventListener(name, (event) => { event.preventDefault(); event.stopPropagation(); });
     }
@@ -828,13 +837,32 @@ export class ReaderSession {
         this.flushPendingRefresh();
       });
     };
-    editor.addEventListener("blur", (event) => {
-      if (event.relatedTarget !== insertImage) finishEditing();
-    });
-    insertImage.addEventListener("blur", (event) => {
-      if (event.relatedTarget !== editor) finishEditing();
+    card.addEventListener("focusout", (event) => {
+      if (card.classList.contains("zmc-editing") && !card.contains(event.relatedTarget as Node | null)) {
+        finishEditing();
+      }
     });
     return runtime;
+  }
+
+  private async openAnnotationTags(runtime: CardRuntime, button: HTMLButtonElement): Promise<void> {
+    if (runtime.annotation.readOnly || runtime.pendingImages || !runtime.card.classList.contains("zmc-editing")) return;
+    button.focus({ preventScroll: true });
+    // Let the native tags box save against the item after comment writes finish.
+    await this.persist(runtime);
+    if (runtime.dirty || !button.isConnected || button.ownerDocument.activeElement !== button) return;
+
+    try {
+      this.adapter.openAnnotationTags(runtime.annotation.itemID, button);
+    } catch (error) {
+      if (runtime.statusTimer) clearTimeout(runtime.statusTimer);
+      runtime.statusTimer = undefined;
+      runtime.state.dataset.error = "true";
+      runtime.state.textContent = error instanceof Error ? error.message : "无法打开 Zotero 标签面板";
+      runtime.measuredHeight = undefined;
+      this.relayoutRuntime(runtime);
+      (Zotero as any).logError?.(error);
+    }
   }
 
   private layoutPage(mounted: MountedPage): void {
@@ -1065,10 +1093,14 @@ export class ReaderSession {
   private async persist(runtime: CardRuntime): Promise<void> {
     if (runtime.timer) clearTimeout(runtime.timer);
     runtime.timer = undefined;
-    if (!runtime.dirty || runtime.saving || runtime.annotation.readOnly || runtime.pendingImages) return;
+    if (runtime.saving) return runtime.saving;
+    if (!runtime.dirty || runtime.annotation.readOnly || runtime.pendingImages) return;
 
-    const value = runtime.currentValue;
-    runtime.saving = true;
+    runtime.saving = this.saveComment(runtime, runtime.currentValue);
+    return runtime.saving;
+  }
+
+  private async saveComment(runtime: CardRuntime, value: string): Promise<void> {
     if (runtime.statusTimer) clearTimeout(runtime.statusTimer);
     runtime.statusTimer = undefined;
     runtime.state.dataset.error = "false";
@@ -1097,7 +1129,7 @@ export class ReaderSession {
       runtime.state.textContent = error instanceof Error ? error.message : "保存失败";
       (Zotero as any).logError?.(error);
     } finally {
-      runtime.saving = false;
+      runtime.saving = undefined;
       if (!runtime.dirty && !runtime.card.classList.contains("zmc-editing")) {
         runtime.cleanupHold?.();
         runtime.cleanupHold = undefined;

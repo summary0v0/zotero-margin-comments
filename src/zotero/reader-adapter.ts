@@ -91,6 +91,26 @@ export class Zotero9ReaderAdapter {
     return this.pdfDocument;
   }
 
+  openAnnotationTags(itemID: number, button: HTMLButtonElement): void {
+    const item = Zotero.Items.get(itemID);
+    if (!item?.isAnnotation() || item.deleted || item.parentID !== this.reader.itemID) {
+      throw new Error("批注已经不存在");
+    }
+    if (!item.isEditable() || this.reader._isReadOnly?.()) {
+      throw new Error("此批注为只读，无法编辑标签");
+    }
+
+    const frame = this.primaryView?._iframe;
+    if (!frame || typeof this.reader._openTagsPopup !== "function") {
+      throw new Error("无法打开 Zotero 标签面板");
+    }
+    // The popup expects coordinates inside the Reader frame. The card is
+    // inside the nested PDF frame, below the toolbar and beside the sidebar.
+    const pdf = frame.getBoundingClientRect();
+    const anchor = button.getBoundingClientRect();
+    this.reader._openTagsPopup(item, pdf.left + anchor.left, pdf.top + anchor.top);
+  }
+
   page(pageIndex: number): PdfPageHandle | undefined {
     const pageView = this.pdfViewer?.getPageView?.(pageIndex);
     const element = pageView?.div as HTMLElement | undefined;
@@ -519,7 +539,7 @@ async function renderWhitespaceInPage(
   }
 }
 
-function textContentRects(
+export function textContentRects(
   text: any,
   viewport: any,
   width: number,
@@ -550,12 +570,22 @@ function textContentRects(
       [x + dx + c * ascent, y + dy + d * ascent],
       [x + dx + c * descent, y + dy + d * descent],
     ];
-    rects.push({
+    const rect: ContentRect = {
       left: (Math.min(...points.map((p) => p[0])) - 1) / width,
       right: (Math.max(...points.map((p) => p[0])) + 1) / width,
       top: (Math.min(...points.map((p) => p[1])) - 1) / height,
       bottom: (Math.max(...points.map((p) => p[1])) + 1) / height,
-    });
+    };
+    // Match only a known marginal identifier, not arbitrary vertical labels.
+    // Use viewport orientation so rotating the whole PDF does not cause normal
+    // body text to be mistaken for a side stamp.
+    if (/^\s*arxiv\s*:/i.test(item.str)
+      && Math.abs(b) > Math.abs(a) * 5
+      && rect.right - rect.left < 0.06
+      && (rect.right < 0.12 || rect.left > 0.88)) {
+      rect.marginStamp = true;
+    }
+    rects.push(rect);
   }
   return rects;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzePageWhitespace, placeMarginInWhitespace, normalizeCardWidth, type PageWhitespace } from "../src/core/page-whitespace";
+import { textContentRects } from "../src/zotero/reader-adapter";
 
 function image(width = 200, height = 200) {
   return { width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) };
@@ -12,6 +13,40 @@ function paint(target: ReturnType<typeof image>, x1: number, y1: number, x2: num
 }
 
 describe("whitespace placement with readable width", () => {
+  it("uses the body margin beside a vertical arXiv stamp while preserving nearby figures", () => {
+    const bitmap = image(1000, 1000);
+    paint(bitmap, 235, 100, 765, 900);
+    paint(bitmap, 30, 100, 50, 900);
+    const rects = textContentRects({ items: [{
+      str: "arXiv:2605.02327v4 [cs.CV] 1 May 2026",
+      transform: [0, 20, -20, 0, 50, 100], width: 800,
+    }] }, { transform: [1, 0, 0, -1, 0, 1000], scale: 1 }, 1000, 1000);
+    expect(rects[0].marginStamp).toBe(true);
+    const options = { side: "left" as const, pageWidth: 1000, pageHeight: 1000,
+      bands: [{ top: 300, bottom: 400 }] };
+    const before = placeMarginInWhitespace(analyzePageWhitespace(bitmap), options);
+    const after = placeMarginInWhitespace(analyzePageWhitespace(bitmap, rects), options);
+    expect(before.x + before.width).toBe(20);
+    expect(after.x + after.width).toBe(225);
+    paint(bitmap, 150, 320, 235, 360); // figure outside the main column
+    const withFigure = placeMarginInWhitespace(analyzePageWhitespace(bitmap, rects), options);
+    expect(withFigure.x + withFigure.width).toBe(140);
+  });
+
+  it("protects ordinary vertical text, horizontal arXiv mentions and interior labels", () => {
+    const viewport = { transform: [1, 0, 0, -1, 0, 1000], scale: 1 };
+    for (const item of [
+      { str: "Vertical axis", transform: [0, 20, -20, 0, 50, 900], width: 100 },
+      { str: "arXiv:2605.02327", transform: [20, 0, 0, 20, 50, 900], width: 200 },
+      { str: "arXiv:2605.02327", transform: [0, 20, -20, 0, 300, 900], width: 200 },
+    ]) {
+      const rects = textContentRects({ items: [item] }, viewport, 1000, 1000);
+      expect(rects[0].marginStamp).toBeUndefined();
+      const profile = analyzePageWhitespace(image(1000, 1000), rects);
+      expect(Math.min(...profile.rows.map((row) => row.left))).toBeCloseTo(rects[0].left);
+    }
+  });
+
   it("protects figures without text and pale text bounds, while ignoring transparent pixels", () => {
     const bitmap = image();
     paint(bitmap, 50, 0, 150, 200);

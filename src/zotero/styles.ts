@@ -432,6 +432,7 @@ export const PDF_STYLES = `
 .zmc-editor-images { display: none; }
 .zmc-editing .zmc-editor-images:not(:empty) { display: block; padding: 3px 4px; }
 .zmc-editor-images .zmc-inline-image img { max-height: 160px; }
+.zmc-edit-tags,
 .zmc-insert-image {
   display: none;
   border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
@@ -441,8 +442,11 @@ export const PDF_STYLES = `
   color: CanvasText;
   font: inherit;
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
 }
+.zmc-edit-tags { margin-inline-end: 4px; }
+.zmc-editing .zmc-edit-tags:not([hidden]),
 .zmc-editing .zmc-insert-image:not([hidden]) { display: inline-block; }
 .zmc-editing .zmc-card-footer:has(.zmc-save-state:empty) { display: flex; }
 .zmc-image-lightbox {

@@ -13,7 +13,7 @@
   <a href="https://github.com/XiaoDuComrade/zotero-margin-comments">
     <img src="https://img.shields.io/badge/Zotero-9.0.x%20%7C%2010.0.x-CC2936?style=flat-square&logo=zotero&logoColor=white" alt="Zotero 9.0.x / 10.0.x">
   </a>
-  <img src="https://img.shields.io/badge/version-0.11.3-4A78C2?style=flat-square" alt="Version 0.11.3">
+  <img src="https://img.shields.io/badge/version-0.11.5-4A78C2?style=flat-square" alt="Version 0.11.5">
   <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.8">
   <a href="./LICENSE">
     <img src="https://img.shields.io/github/license/XiaoDuComrade/zotero-margin-comments?style=flat-square" alt="MIT License">
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="./releases/margin-comments-0.11.3.xpi?raw=1"><strong>⬇️ 下载 0.11.3</strong></a>
+  <a href="https://github.com/summary0v0/zotero-margin-comments/releases/download/v0.11.5/margin-comments-0.11.5.xpi"><strong>⬇️ 下载 0.11.5</strong></a>
   ·
   <a href="#安装">安装</a>
   ·
@@ -113,12 +113,14 @@ PDF 原批注  ─────  引线  ─────  页边评论卡片
 
 ## 安装
 
-1. 下载 [最新版 `margin-comments-0.11.3.xpi`](./releases/margin-comments-0.11.3.xpi?raw=1)。
+1. 下载 [最新版 `margin-comments-0.11.5.xpi`](https://github.com/summary0v0/zotero-margin-comments/releases/download/v0.11.5/margin-comments-0.11.5.xpi)。
 2. 打开 **Zotero → 工具 → 插件**。
 3. 点击右上角齿轮，选择 **从文件安装插件**。
 4. 选择下载的 `.xpi` 文件，并按 Zotero 提示完成安装。
 
 首次试用建议使用单独的 Zotero 测试配置文件。历史安装包保存在 [`releases/`](./releases/) 目录中，可以随时回退。
+
+0.11.5 新增 **编辑标签** 按钮，位于页边批注编辑区的 **插入图片** 左侧。通过 Zotero 原生面板添加、修改或删除批注标签。本版也包含 0.11.4 的布局改进，识别 PDF 外侧的竖排 arXiv 标识，让左侧批注贴近正文。见 [0.11.5 发布说明](https://github.com/summary0v0/zotero-margin-comments/releases/tag/v0.11.5)。
 
 0.11.3 修复点击笔记进入编辑后光标回到开头的问题：文字按点击位置定位，公式按对应 LaTeX 原文定位。见 [0.11.3 更新说明](./docs/release-0.11.3.md)。
 
@@ -150,6 +152,7 @@ PDF 原批注  ─────  引线  ─────  页边评论卡片
 2. 点击 Reader 工具栏中的 **页边批注** 按钮显示或隐藏卡片。
 3. 点击卡片内容开始编辑；保存由插件自动完成。
 4. 对尚无评论的批注点击右键，选择 **在页边显示/编辑评论**。
+5. 编辑时点击 **插入图片** 左边的 **编辑标签**，在 Zotero 原生面板中添加、修改或移除这条批注的标签。
 
 | 操作 | 效果 |
 | --- | --- |
@@ -232,7 +235,7 @@ corepack pnpm run build
 corepack pnpm run verify:xpi
 ```
 
-构建结果位于 `build/margin-comments-0.11.3.xpi`，同时会归档到 `releases/`。构建脚本不会删除历史版本。
+构建结果位于 `build/margin-comments-<版本>.xpi`，同时会归档到 `releases/`。构建脚本不会删除历史版本。
 
 - [人工验收清单](./docs/manual-smoke-test.md)
 - [性能与压力测试](./docs/performance.md)

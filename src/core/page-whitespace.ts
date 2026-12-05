@@ -15,6 +15,8 @@ export interface ContentRect {
   top: number;
   right: number;
   bottom: number;
+  /** Recognized vertical arXiv identifier at the outer paper edge. */
+  marginStamp?: boolean;
 }
 
 export interface MarginPlacement {
@@ -48,11 +50,14 @@ export function analyzePageWhitespace(
     throw new Error("Invalid PDF render dimensions");
   }
   const rowHeight = Math.max(1, Math.ceil(height / 384));
+  const stamps = textRects.filter((rect) => rect.marginStamp);
   const rows: WhitespaceRow[] = [];
   for (let top = 0; top < height; top += rowHeight) {
     const bottom = Math.min(height, top + rowHeight);
     let left = width;
     let right = -1;
+    const stampRects = stamps.filter((rect) => rect.bottom * height >= top
+      && rect.top * height <= bottom);
     for (let y = top; y < bottom; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const offset = (y * width + x) * 4;
@@ -60,6 +65,10 @@ export function analyzePageWhitespace(
         const min = Math.min(data[offset], data[offset + 1], data[offset + 2]);
         const shade = 255 - (255 - min) * data[offset + 3] / 255;
         if (shade < 248) {
+          // The card may overlap this publisher identifier, but never ignore
+          // other rotated text, figures, or an entire strip of the page.
+          if (stampRects.some((rect) => x >= rect.left * width && x <= rect.right * width
+            && y >= rect.top * height && y <= rect.bottom * height)) continue;
           left = Math.min(left, x);
           right = Math.max(right, x);
         }
@@ -74,6 +83,7 @@ export function analyzePageWhitespace(
   }
   // Text bounds protect very pale text that may not cross the pixel threshold.
   for (const rect of textRects) {
+    if (rect.marginStamp) continue;
     if (![rect.left, rect.right, rect.top, rect.bottom].every(Number.isFinite)) continue;
     if (rect.right <= rect.left || rect.bottom <= rect.top) continue;
     for (const row of rows) {

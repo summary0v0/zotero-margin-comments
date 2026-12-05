@@ -6,7 +6,7 @@ import { ReaderSession } from "../src/zotero/reader-session";
 const reference = `margin-comments-assets/ABCD1234/${"a".repeat(64)}.png`;
 const markdown = `![截图.png](${reference})`;
 
-describe("ReaderSession image insertion", () => {
+describe("ReaderSession editor actions", () => {
   let session: ReaderSession;
   let load: MockInstance<ImageAssets["load"]>;
   let saveImage: MockInstance<ImageAssets["importBytes"]>;
@@ -53,9 +53,15 @@ describe("ReaderSession image insertion", () => {
       listAllComments: vi.fn(() => [annotation.comment]),
       saveComment: vi.fn(async (_: number, value: string) => { annotation.comment = value; }),
     };
-    session = new ReaderSession({ itemID: 5, _internalReader: {
+    const item = { isAnnotation: () => true, isEditable: () => !readOnly, parentID: 5 };
+    Object.assign(Zotero, { Items: { get: vi.fn(() => item) } });
+    const openTagsPopup = vi.fn();
+    session = new ReaderSession({ itemID: 5, _openTagsPopup: openTagsPopup, _internalReader: {
       _state: { annotations: [{ id: annotation.key }], showAnnotations: true },
-      _primaryView: { _iframeWindow: window, _iframeDocument: document },
+      _primaryView: {
+        _iframeWindow: window, _iframeDocument: document,
+        _iframe: { getBoundingClientRect: () => ({ left: 230, top: 35 }) },
+      },
     } }, store as any, vi.fn());
     await session.start(true);
     const card = document.querySelector<HTMLElement>(".zmc-card")!;
@@ -78,7 +84,7 @@ describe("ReaderSession image insertion", () => {
       editor.dispatchEvent(event);
       return event;
     };
-    return { card, editor, caret, paste, annotation, store };
+    return { card, editor, caret, paste, annotation, store, item, openTagsPopup };
   }
 
   it("pastes at the captured caret, previews and saves only the relative reference", async () => {
@@ -148,11 +154,15 @@ describe("ReaderSession image insertion", () => {
   });
 
   it("keeps text paste native and prevents image writes for read-only cards", async () => {
-    const { paste } = await openReader("只读", true);
+    const { card, paste, openTagsPopup } = await openReader("只读", true);
+    const editTags = card.querySelector<HTMLButtonElement>(".zmc-edit-tags")!;
+    expect(editTags.hidden).toBe(true);
+    editTags.click();
     expect(paste(false).defaultPrevented).toBe(false);
     paste();
     await vi.advanceTimersByTimeAsync(20);
     expect(saveImage).not.toHaveBeenCalled();
+    expect(openTagsPopup).not.toHaveBeenCalled();
   });
 
   it("shows missing images without changing their source references", async () => {
@@ -184,6 +194,28 @@ describe("ReaderSession image insertion", () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(card.classList.contains("zmc-editing")).toBe(true);
     expect(editor.classList.contains("zmc-editor-hidden")).toBe(false);
+  });
+
+  it("opens native tags for the current annotation after an in-flight comment save", async () => {
+    const { card, editor, store, item, openTagsPopup } = await openReader();
+    const editTags = card.querySelector<HTMLButtonElement>(".zmc-edit-tags")!;
+    expect(editTags.nextElementSibling?.className).toBe("zmc-insert-image");
+    vi.spyOn(editTags, "getBoundingClientRect").mockReturnValue(new DOMRect(60, 100, 55, 18));
+    let finishSave!: () => void;
+    store.saveComment.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+    editor.textContent = "未保存正文";
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(700);
+    expect(store.saveComment).toHaveBeenCalledWith(1, "未保存正文");
+
+    editTags.click();
+    expect(document.activeElement).toBe(editTags);
+    expect(card.classList.contains("zmc-editing")).toBe(true);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(openTagsPopup).not.toHaveBeenCalled();
+    finishSave();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(openTagsPopup).toHaveBeenCalledExactlyOnceWith(item, 290, 135);
   });
 
   it("requests cleanup once on opening, not on refresh, filters or hide/show", async () => {

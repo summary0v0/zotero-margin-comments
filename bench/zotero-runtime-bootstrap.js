@@ -159,6 +159,9 @@ async function startup() {
         throw new Error("Note selection did not work after returning from PDF text");
       }
     }
+    if (__ZMC_QA_STAMP__) {
+      await verifyMarginStamp({ attachment, session, adapter, reader, result });
+    }
     if (__ZMC_QA_SIDES__) {
       await verifyMarginSides({ attachment, annotation, session, adapter, application, pdfPage, result });
     }

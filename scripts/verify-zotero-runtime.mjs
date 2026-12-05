@@ -10,6 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [executable, inputPDF] = process.argv.slice(2);
 const dragTest = process.argv.includes("--drag");
 const sideTest = process.argv.includes("--sides");
+const stampTest = process.argv.includes("--stamp");
 const imageTest = process.argv.includes("--images");
 const zoomTest = process.argv.includes("--zoom");
 const indentTest = process.argv.includes("--indent");
@@ -49,11 +50,13 @@ const bootstrap = fs.readFileSync(path.join(root, "bench/zotero-runtime-bootstra
 fs.writeFileSync(path.join(addon, "bootstrap.js"), bootstrap
   .replace("__ZMC_QA_DRAG__", JSON.stringify(dragTest))
   .replace("__ZMC_QA_SIDES__", JSON.stringify(sideTest))
+  .replace("__ZMC_QA_STAMP__", JSON.stringify(stampTest))
   .replace("__ZMC_QA_IMAGES__", JSON.stringify(imageTest))
   .replace("__ZMC_QA_ZOOM__", JSON.stringify(zoomTest))
   .replace("__ZMC_QA_INDENT__", JSON.stringify(indentTest))
   .replace("__ZMC_QA_CARET__", JSON.stringify(caretTest))
   + (sideTest ? "\n" + fs.readFileSync(path.join(root, "bench/zotero-sides-runtime.js"), "utf8") : "")
+  + (stampTest ? "\n" + fs.readFileSync(path.join(root, "bench/zotero-stamp-runtime.js"), "utf8") : "")
   + (imageTest ? "\n" + fs.readFileSync(path.join(root, "bench/zotero-images-runtime.js"), "utf8") : "")
   + (zoomTest ? "\n" + fs.readFileSync(path.join(root, "bench/zotero-zoom-runtime.js"), "utf8") : "")
   + (indentTest ? "\n" + fs.readFileSync(path.join(root, "bench/zotero-indent-runtime.js"), "utf8") : "")
